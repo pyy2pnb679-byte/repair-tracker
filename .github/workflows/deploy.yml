@@ -1,0 +1,92 @@
+name: Deploy repair tracker to InfinityFree
+
+# Runs on every push to main, or when you click "Run workflow" on GitHub.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the files
+        uses: actions/checkout@v6
+
+      - name: Check required secrets
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+          SETUP_KEY: ${{ secrets.SETUP_KEY }}
+        run: |
+          missing=0
+          for name in FTP_USERNAME FTP_PASSWORD DB_HOST DB_NAME DB_USER DB_PASS SETUP_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "Missing GitHub Secret: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add missing secrets under GitHub > Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "All required secrets are present."
+
+      - name: Build site/config.php from secrets
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+          SETUP_KEY: ${{ secrets.SETUP_KEY }}
+        run: |
+          php -r '
+            $lines = [
+              "<?php",
+              "declare(strict_types=1);",
+              "define(\x27DB_HOST\x27, " . var_export(getenv("DB_HOST"), true) . ");",
+              "define(\x27DB_NAME\x27, " . var_export(getenv("DB_NAME"), true) . ");",
+              "define(\x27DB_USER\x27, " . var_export(getenv("DB_USER"), true) . ");",
+              "define(\x27DB_PASS\x27, " . var_export(getenv("DB_PASS"), true) . ");",
+              "define(\x27SETUP_KEY\x27, " . var_export(getenv("SETUP_KEY"), true) . ");",
+              "define(\x27APP_TIMEZONE\x27, \x27Asia/Kuala_Lumpur\x27);",
+              "",
+            ];
+            file_put_contents("site/config.php", implode("\n", $lines));
+          '
+
+      - name: Check PHP syntax
+        run: |
+          for f in site/*.php; do
+            php -l "$f"
+          done
+          test -s site/styles.css || { echo "styles.css is missing or empty"; exit 1; }
+          test -s site/print.css || { echo "print.css is missing or empty"; exit 1; }
+          test -s site/app.js || { echo "app.js is missing or empty"; exit 1; }
+          echo "All PHP and static file checks passed."
+
+      - name: Upload site/ to InfinityFree
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
+        with:
+          server: ftpupload.net
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: strict
+          local-dir: ./site/
+          server-dir: ${{ vars.FTP_DIR || '/htdocs/' }}
+          exclude: |
+            config.example.php
+            uploads/shop_*
+          timeout: 60000

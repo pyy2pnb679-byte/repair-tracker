@@ -13,6 +13,10 @@ venv/
 # Secrets / environment files
 .env
 *.env
+site/config.php
+site/uploads/*
+!site/uploads/.htaccess
+!site/uploads/index.html
 
 # OS / editor files
 .DS_Store

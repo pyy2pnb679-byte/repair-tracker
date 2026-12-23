@@ -1,0 +1,9 @@
+# Block direct browser access to uploaded shop signature and stamp images.
+# Images are served securely via api.php?action=media after staff login.
+Options -Indexes
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Deny from all
+</IfModule>
