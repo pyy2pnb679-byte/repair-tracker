@@ -1,0 +1,21 @@
+# Local runtime data (keep customer records and uploaded images out of Git)
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets / environment files
+.env
+*.env
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
