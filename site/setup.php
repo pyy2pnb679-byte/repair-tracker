@@ -15,7 +15,8 @@ try {
         $locked = true;
     }
 } catch (Throwable $e) {
-    $error = 'Database connection failed. Please check DB_HOST, DB_NAME, DB_USER, and DB_PASS in GitHub Secrets and re-run deploy.';
+    $code = ($e instanceof PDOException && isset($e->errorInfo[1])) ? (string) $e->errorInfo[1] : (string) $e->getCode();
+    $error = 'Database connection failed (Code: ' . $code . '). Please check DB_HOST, DB_NAME, DB_USER, and DB_PASS in GitHub Secrets and re-run deploy.';
 }
 
 $setupConfigured = defined('SETUP_KEY') && trim((string) SETUP_KEY) !== '';

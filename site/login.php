@@ -14,7 +14,8 @@ try {
         exit;
     }
 } catch (Throwable $e) {
-    $error = 'Database connection failed. Please check your InfinityFree database secrets in GitHub.';
+    $code = ($e instanceof PDOException && isset($e->errorInfo[1])) ? (string) $e->errorInfo[1] : (string) $e->getCode();
+    $error = 'Database connection failed (Code: ' . $code . '). Please check your InfinityFree database secrets in GitHub.';
     $pdo = null;
 }
 
