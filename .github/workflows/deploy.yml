@@ -85,19 +85,25 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_DIR: ${{ vars.FTP_DIR || '/htdocs/' }}
         run: |
-          lftp <<EOF
-          set cmd:fail-exit true
-          set ftp:ssl-force true
-          set ftp:ssl-protect-data true
-          set ssl:verify-certificate true
-          set ftp:passive-mode true
-          set net:timeout 30
-          set net:max-retries 3
-          set net:reconnect-interval-base 5
-          open -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net
-          mirror --reverse --verbose \
-            --exclude-glob config.example.php \
-            --exclude-glob uploads/shop_* \
-            ./site/ "$FTP_DIR"
-          bye
-          EOF
+          python3 - <<'PY' > /tmp/deploy.lftp
+          import os
+          def q(v):
+              return '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"'
+          print("set cmd:fail-exit true")
+          print("set ftp:ssl-auth TLS")
+          print("set ftp:ssl-force true")
+          print("set ftp:ssl-protect-data true")
+          print("set ssl:verify-certificate true")
+          print("set ftp:passive-mode true")
+          print("set ftp:use-feat false")
+          print("set net:timeout 40")
+          print("set net:max-retries 5")
+          print("set net:reconnect-interval-base 5")
+          print(f"open -u {q(os.environ['FTP_USERNAME'])},{q(os.environ['FTP_PASSWORD'])} ftpupload.net")
+          print(f"mirror --reverse --no-perms --parallel=1 --verbose --exclude-glob config.example.php --exclude-glob uploads/shop_* ./site/ {q(os.environ['FTP_DIR'])}")
+          print("bye")
+          PY
+          lftp -f /tmp/deploy.lftp
+          status=$?
+          rm -f /tmp/deploy.lftp
+          exit $status
