@@ -76,61 +76,28 @@ jobs:
           test -s site/app.js || { echo "app.js is missing or empty"; exit 1; }
           echo "All PHP and static file checks passed."
 
-      - name: Upload site/ to InfinityFree (attempt 1)
-        id: ftp1
-        continue-on-error: true
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
-        with:
-          server: ftpupload.net
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          security: strict
-          local-dir: ./site/
-          server-dir: ${{ vars.FTP_DIR || '/htdocs/' }}
-          exclude: |
-            config.example.php
-            uploads/shop_*
-          timeout: 120000
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
-      - name: Wait before retry (attempt 2)
-        if: steps.ftp1.outcome == 'failure'
-        run: sleep 10
-
-      - name: Upload site/ to InfinityFree (attempt 2)
-        id: ftp2
-        if: steps.ftp1.outcome == 'failure'
-        continue-on-error: true
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
-        with:
-          server: ftpupload.net
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          security: strict
-          local-dir: ./site/
-          server-dir: ${{ vars.FTP_DIR || '/htdocs/' }}
-          exclude: |
-            config.example.php
-            uploads/shop_*
-          timeout: 120000
-
-      - name: Wait before retry (attempt 3)
-        if: steps.ftp2.outcome == 'failure'
-        run: sleep 15
-
-      - name: Upload site/ to InfinityFree (attempt 3)
-        if: steps.ftp2.outcome == 'failure'
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
-        with:
-          server: ftpupload.net
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          security: strict
-          local-dir: ./site/
-          server-dir: ${{ vars.FTP_DIR || '/htdocs/' }}
-          exclude: |
-            config.example.php
-            uploads/shop_*
-          timeout: 120000
+      - name: Upload site/ to InfinityFree over FTPS (lftp)
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ vars.FTP_DIR || '/htdocs/' }}
+        run: |
+          lftp <<EOF
+          set cmd:fail-exit true
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ssl:verify-certificate true
+          set ftp:passive-mode true
+          set net:timeout 30
+          set net:max-retries 3
+          set net:reconnect-interval-base 5
+          open -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net
+          mirror --reverse --verbose \
+            --exclude-glob config.example.php \
+            --exclude-glob uploads/shop_* \
+            ./site/ "$FTP_DIR"
+          bye
+          EOF
